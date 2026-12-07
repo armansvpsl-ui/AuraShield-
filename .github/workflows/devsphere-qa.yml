@@ -14,6 +14,11 @@ jobs:
     steps:
       - name: Checkout verification branch
         uses: actions/checkout@v4
+        with:
+          # Fetch the branch ref explicitly instead of the push-event SHA.
+          # This avoids the observed checkout failure while preserving QA-branch isolation.
+          ref: ${{ github.ref }}
+          fetch-depth: 1
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
