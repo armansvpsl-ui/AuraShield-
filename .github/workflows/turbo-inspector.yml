@@ -18,12 +18,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Fetch the current branch ref rather than a possibly stale event SHA.
+          ref: ${{ github.head_ref || github.ref_name }}
+          fetch-depth: 1
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
-      - name: Compile inspector and tests
-        run: python -m py_compile tools/devsphere_qa/turbo_inspector.py tests/test_turbo_inspector.py
+      - name: Compile inspector, compatibility bridge, and tests
+        run: python -m py_compile tools/devsphere_qa/turbo_inspector.py tools/devsphere_qa/compatibility.py tests/test_turbo_inspector.py tests/test_compatibility.py
       - name: Smoke test CLI
         run: python tools/devsphere_qa/turbo_inspector.py --root .
