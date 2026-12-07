@@ -1,0 +1,75 @@
+name: AuraShield Self-Hosted Inspector Verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  self-hosted-verification:
+    # Runs only when manually dispatched; never execute pull-request code on a self-hosted machine.
+    runs-on: [self-hosted, linux, x64]
+    steps:
+      - name: Download exact repository snapshot
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const tree = await github.rest.git.getTree({
+              owner, repo, tree_sha: context.sha, recursive: '1'
+            });
+            if (tree.data.truncated) {
+              throw new Error('Repository tree was truncated; refusing partial test run.');
+            }
+            const files = tree.data.tree.filter(item => item.type === 'blob');
+            if (!files.length) throw new Error('No source files found in event commit.');
+            for (const item of files) {
+              if (!item.path || item.path.startsWith('/') ||
+                  item.path.split('/').includes('..')) {
+                throw new Error('Unsafe repository path: ' + item.path);
+              }
+              if ((item.size || 0) > 5 * 1024 * 1024) {
+                throw new Error('File exceeds 5 MiB safety limit: ' + item.path);
+              }
+              const blob = await github.rest.git.getBlob({
+                owner, repo, file_sha: item.sha
+              });
+              if (blob.data.encoding !== 'base64') {
+                throw new Error('Unexpected blob encoding for ' + item.path);
+              }
+              const destination = path.join(process.env.GITHUB_WORKSPACE, item.path);
+              fs.mkdirSync(path.dirname(destination), { recursive: true });
+              fs.writeFileSync(destination, Buffer.from(blob.data.content, 'base64'));
+            }
+            core.info('Downloaded ' + files.length + ' files from commit ' + context.sha);
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run legacy Inspector tests first
+        run: python -m unittest discover -s tests -p 'test_audit.py' -v
+
+      - name: Run full Inspector and synthetic stress test suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Compile all Python sources
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import py_compile
+          sources = sorted(Path(".").rglob("*.py"))
+          if not sources:
+              raise SystemExit("No Python source files found")
+          for source in sources:
+              py_compile.compile(str(source), doraise=True)
+          print(f"Compiled {len(sources)} Python files successfully")
+          PY
+
+      - name: Run Turbo Inspector read-only scan
+        run: python tools/devsphere_qa/turbo_inspector.py --root .
