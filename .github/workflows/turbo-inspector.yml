@@ -60,7 +60,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run legacy self-hosted Inspector unit tests first
+      - name: Run legacy Inspector unit tests first (GitHub-hosted runner)
         run: python -m unittest discover -s tests -p 'test_audit.py' -v
 
       - name: Run new Turbo Inspector and compatibility unit tests
