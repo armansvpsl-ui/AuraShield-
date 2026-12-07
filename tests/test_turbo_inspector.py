@@ -1,0 +1,64 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from tools.devsphere_qa.turbo_inspector import inspect
+
+class TurboInspectorTests(unittest.TestCase):
+    def make_project(self, root):
+        (root / "app").mkdir()
+        (root / "app" / "main.py").write_text("print('safe')\n", encoding="utf-8")
+        (root / "package.json").write_text('{"name":"demo"}\n', encoding="utf-8")
+        (root / "android").mkdir()
+        (root / "android" / "build.gradle.kts").write_text("plugins {}\n", encoding="utf-8")
+
+    def test_detects_platform_markers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); self.make_project(root)
+            result = inspect(root, workers=2)
+            self.assertIn("Web", result["platforms_detected"])
+            self.assertIn("Android", result["platforms_detected"])
+            self.assertEqual(result["status"], "PASS")
+
+    def test_parallel_scan_reports_secret_without_value(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); self.make_project(root)
+            secret = "ghp_" + "A" * 36
+            (root / "app" / "config.py").write_text("TOKEN='" + secret + "'\n", encoding="utf-8")
+            result = inspect(root, workers=3)
+            self.assertEqual(result["status"], "FAIL")
+            self.assertIn("GITHUB_TOKEN", {f["code"] for f in result["findings"]})
+            self.assertNotIn(secret, json.dumps(result))
+
+    def test_cache_reuses_unchanged_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); self.make_project(root)
+            cache = root.parent / (root.name + "-cache.json")
+            first = inspect(root, cache_file=cache)
+            second = inspect(root, cache_file=cache)
+            self.assertGreater(first["summary"]["files_scanned"], 0)
+            self.assertGreater(second["summary"]["files_from_cache"], 0)
+            cache.unlink(missing_ok=True)
+
+    def test_source_tree_is_read_only_without_explicit_outputs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); self.make_project(root)
+            before = {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            inspect(root)
+            after = {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            self.assertEqual(before, after)
+
+    def test_symlink_files_are_skipped(self):
+        with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as outside:
+            root, external = Path(temp), Path(outside); self.make_project(root)
+            secret = external / "secret.py"
+            secret.write_text("TOKEN='ghp_" + "A" * 36 + "'\n", encoding="utf-8")
+            try:
+                (root / "linked.py").symlink_to(secret)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks unavailable")
+            result = inspect(root)
+            self.assertNotIn("GITHUB_TOKEN", {f["code"] for f in result["findings"]})
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
