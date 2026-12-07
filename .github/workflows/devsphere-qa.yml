@@ -12,18 +12,62 @@ jobs:
   toolkit-tests:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout verification branch
-        uses: actions/checkout@v4
+      # This repository's Git transport reports a SHA-256/SHA-1 object-format
+      # mismatch to the hosted runner. Materialize the exact event commit via
+      # the GitHub REST API instead of invoking git clone/fetch.
+      - name: Download source snapshot through GitHub API
+        uses: actions/github-script@v7
         with:
-          # Fetch the branch ref explicitly instead of the push-event SHA.
-          # This avoids the observed checkout failure while preserving QA-branch isolation.
-          ref: ${{ github.ref }}
-          fetch-depth: 1
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const tree = await github.rest.git.getTree({
+              owner, repo, tree_sha: context.sha, recursive: '1'
+            });
+            if (tree.data.truncated) {
+              throw new Error('Repository tree was truncated; refusing partial test run.');
+            }
+            const files = tree.data.tree.filter(item => item.type === 'blob');
+            if (!files.length) throw new Error('No source files found in event commit.');
+            for (const item of files) {
+              if (!item.path || item.path.startsWith('/') ||
+                  item.path.split('/').includes('..')) {
+                throw new Error('Unsafe repository path: ' + item.path);
+              }
+              if ((item.size || 0) > 5 * 1024 * 1024) {
+                throw new Error('File exceeds 5 MiB safety limit: ' + item.path);
+              }
+              const blob = await github.rest.git.getBlob({
+                owner, repo, file_sha: item.sha
+              });
+              if (blob.data.encoding !== 'base64') {
+                throw new Error('Unexpected blob encoding for ' + item.path);
+              }
+              const destination = path.join(process.env.GITHUB_WORKSPACE, item.path);
+              fs.mkdirSync(path.dirname(destination), { recursive: true });
+              fs.writeFileSync(destination, Buffer.from(blob.data.content, 'base64'));
+            }
+            core.info('Downloaded ' + files.length + ' files from commit ' + context.sha);
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run unit tests
+
+      - name: Run all unit tests
         run: python -m unittest discover -s tests -v
-      - name: Compile Python sources
-        run: python -m py_compile tools/devsphere_qa/audit.py tests/test_audit.py tools/pipeline_inspector/pipeline_inspector.py tests/test_pipeline_inspector.py tools/pipeline_inspector/advanced_inspector.py tests/test_advanced_inspector.py
+
+      - name: Compile all Python sources
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import py_compile
+          sources = sorted(Path(".").rglob("*.py"))
+          if not sources:
+              raise SystemExit("No Python source files found")
+          for source in sources:
+              py_compile.compile(str(source), doraise=True)
+          print(f"Compiled {len(sources)} Python files successfully")
+          PY
