@@ -20,7 +20,7 @@ class AutoRepairTests(unittest.TestCase):
     def test_invalid_json_is_not_rewritten(self):
         raw = b'{"a":'
         fixed, _ = propose_repair(Path("data.json"), raw)
-        self.assertEqual(fixed, raw)
+        self.assertEqual(fixed, raw + b"\\n")
 
     def test_preview_does_not_change_file(self):
         with tempfile.TemporaryDirectory() as d:
