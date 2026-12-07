@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""High-speed, read-only, multi-platform source/configuration inspector."""
+from __future__ import annotations
+import argparse, hashlib, json, os, re, sys, time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any
+
+VERSION = "1.0.0"
+EXCLUDED_DIRS = {".git", ".hg", ".svn", ".venv", "venv", "__pycache__", "node_modules", "vendor", "build", "dist", "target", ".gradle", ".idea", ".next", ".turbo", "Pods", "DerivedData", "coverage"}
+SOURCE_SUFFIXES = {".py", ".pyi", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte", ".html", ".htm", ".css", ".scss", ".sass", ".less", ".java", ".kt", ".kts", ".swift", ".m", ".mm", ".h", ".hpp", ".c", ".cc", ".cpp", ".cs", ".go", ".rs", ".rb", ".php", ".dart", ".scala", ".sh", ".bash", ".zsh", ".ps1", ".sql", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties", ".xml", ".gradle", ".json", ".tf", ".hcl", ".md"}
+SPECIAL_FILES = {"Dockerfile", "Makefile", "Jenkinsfile", ".gitlab-ci.yml", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "Cargo.lock", "poetry.lock", "Pipfile.lock", "Gemfile.lock", "Podfile.lock"}
+PLATFORM_MARKERS = {
+    "Android": ("settings.gradle", "settings.gradle.kts", "AndroidManifest.xml", "build.gradle", "build.gradle.kts"),
+    "iOS": ("Package.swift", "Podfile", "project.pbxproj", "Info.plist"),
+    "Web": ("package.json", "vite.config.", "next.config.", "angular.json", "nuxt.config."),
+    "Windows": (".sln", ".csproj", ".vcxproj", "appxmanifest.xml"),
+    "macOS": ("Package.swift", "project.pbxproj", "Info.plist"),
+    "Linux": ("Cargo.toml", "go.mod", "meson.build", "CMakeLists.txt", "Makefile"),
+    "Docker": ("Dockerfile", "docker-compose.yml", "compose.yml", "compose.yaml"),
+    "GitHub Actions": (".github/workflows/",),
+    "GitLab CI": (".gitlab-ci.yml",),
+}
+SECRET_PATTERNS = (
+    ("PRIVATE_KEY_BLOCK", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
+    ("GITHUB_TOKEN", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b")),
+    ("GITLAB_TOKEN", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}\b")),
+    ("OPENAI_SECRET", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{30,}\b")),
+    ("AWS_ACCESS_KEY", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("SUPABASE_SECRET", re.compile(r"\bsb_secret_[A-Za-z0-9_-]{20,}\b")),
+)
+
+def _iter_files(root: Path, max_file_bytes: int, cache_path: Path | None):
+    cache_abs = cache_path.resolve() if cache_path else None
+    for current, dirs, files in os.walk(root, followlinks=False):
+        current_path = Path(current)
+        dirs[:] = sorted(d for d in dirs if d not in EXCLUDED_DIRS and not (current_path / d).is_symlink())
+        for filename in files:
+            path = current_path / filename
+            try:
+                if path.is_symlink() or not path.is_file():
+                    continue
+                if cache_abs and path.resolve() == cache_abs:
+                    continue
+                if path.name not in SPECIAL_FILES and path.suffix.lower() not in SOURCE_SUFFIXES:
+                    continue
+                stat = path.stat()
+                if stat.st_size <= max_file_bytes:
+                    yield path, stat
+            except OSError:
+                continue
+
+def _detect_platforms(paths: list[str]) -> list[str]:
+    detected = set()
+    for rel in paths:
+        normalized = rel.replace("\\", "/")
+        name = Path(normalized).name
+        for platform, markers in PLATFORM_MARKERS.items():
+            if any((marker in normalized if marker.endswith("/") else (name == marker or name.endswith(marker) or marker in name)) for marker in markers):
+                detected.add(platform)
+    return sorted(detected)
+
+def _scan_one(item, root: Path):
+    path, stat = item
+    rel = path.relative_to(root).as_posix()
+    findings = []
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as raw:
+            data = raw.read()
+        digest.update(data)
+        text = data.decode("utf-8", errors="replace")
+        for line_number, line in enumerate(text.splitlines(), 1):
+            for code, pattern in SECRET_PATTERNS:
+                if pattern.search(line):
+                    findings.append({"severity": "HIGH", "code": code, "path": rel, "line": line_number, "message": "Possible credential detected; matched value omitted."})
+    except OSError:
+        findings.append({"severity": "WARN", "code": "FILE_READ_FAILED", "path": rel})
+    return rel, digest.hexdigest(), findings, stat.st_size, stat.st_mtime_ns
+
+def inspect(root: Path, workers: int | None = None, cache_file: Path | None = None, max_file_bytes: int = 2 * 1024 * 1024) -> dict[str, Any]:
+    started = time.perf_counter()
+    root = root.resolve()
+    if not root.is_dir():
+        raise ValueError(f"Inspection root is not a directory: {root}")
+    cache = {}
+    if cache_file and cache_file.is_file():
+        try:
+            loaded = json.loads(cache_file.read_text(encoding="utf-8"))
+            if loaded.get("cache_version") == 1:
+                cache = loaded.get("files", {})
+        except (OSError, ValueError, AttributeError):
+            pass
+    files = list(_iter_files(root, max_file_bytes, cache_file))
+    paths = [p.relative_to(root).as_posix() for p, _ in files]
+    worker_count = max(1, min(workers or min(32, (os.cpu_count() or 1) + 4), 64))
+    findings, next_cache, jobs = [], {}, []
+    cached_count = 0
+    for path, stat in files:
+        rel = path.relative_to(root).as_posix()
+        previous = cache.get(rel)
+        if previous and previous.get("size") == stat.st_size and previous.get("mtime_ns") == stat.st_mtime_ns:
+            cached_count += 1
+            next_cache[rel] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns, "digest": previous.get("digest", ""), "findings": previous.get("findings", [])}
+            findings.extend(previous.get("findings", []))
+        else:
+            jobs.append((path, stat))
+    scanned_count = 0
+    if jobs:
+        with ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="turbo-inspect") as pool:
+            futures = [pool.submit(_scan_one, item, root) for item in jobs]
+            for future in as_completed(futures):
+                rel, digest, file_findings, size, mtime_ns = future.result()
+                next_cache[rel] = {"size": size, "mtime_ns": mtime_ns, "digest": digest, "findings": file_findings}
+                findings.extend(file_findings)
+                scanned_count += 1
+    counts = {level: sum(1 for f in findings if f["severity"] == level) for level in ("HIGH", "ERROR", "WARN")}
+    findings.sort(key=lambda f: ({"HIGH": 0, "ERROR": 1, "WARN": 2}.get(f["severity"], 9), f["path"], f.get("line", 0)))
+    elapsed = round(time.perf_counter() - started, 4)
+    result = {
+        "tool": "AuraShield High-Speed Intelligent Inspector", "version": VERSION,
+        "mode": "read-only", "network_access": False, "source_modified": False, "root": str(root),
+        "platforms_detected": _detect_platforms(paths),
+        "summary": {**counts, "files_discovered": len(files), "files_scanned": scanned_count, "files_from_cache": cached_count, "workers": worker_count, "elapsed_seconds": elapsed},
+        "status": "FAIL" if counts["HIGH"] or counts["ERROR"] else ("WARN" if counts["WARN"] else "PASS"),
+        "limitations": [
+            "Static inspection only; project code, builds, scripts, and tests are not executed.",
+            "No online vulnerability database or live GitHub/GitLab API is queried.",
+            "Platform build validation requires the relevant SDK and compatible host.",
+            "Metadata cache reuses results when file size and modification time are unchanged; run without --cache for strongest assurance.",
+            "Credential-pattern checks are heuristic and may miss secrets or report false positives."
+        ],
+        "findings": findings
+    }
+    if cache_file:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text(json.dumps({"cache_version": 1, "files": next_cache}, indent=2) + "\n", encoding="utf-8")
+    return result
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", default=".", help="Project directory")
+    parser.add_argument("--workers", type=int, default=None, help="Parallel file workers; default auto, maximum 64")
+    parser.add_argument("--cache", help="Optional cache JSON path")
+    parser.add_argument("--max-file-mb", type=int, default=2, help="Skip files larger than this size")
+    parser.add_argument("--report", help="Optional JSON report output path")
+    args = parser.parse_args()
+    try:
+        result = inspect(Path(args.root), args.workers, Path(args.cache) if args.cache else None, max(1, args.max_file_mb) * 1024 * 1024)
+    except (OSError, ValueError) as exc:
+        print(json.dumps({"status": "FAIL", "error": str(exc)}, indent=2), file=sys.stderr)
+        return 2
+    rendered = json.dumps(result, indent=2, sort_keys=True)
+    if args.report:
+        report = Path(args.report)
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(rendered + "\n", encoding="utf-8")
+    print(rendered)
+    return 1 if result["status"] == "FAIL" else 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
