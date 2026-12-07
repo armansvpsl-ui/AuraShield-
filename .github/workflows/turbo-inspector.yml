@@ -1,0 +1,29 @@
+name: Turbo Inspector Verification
+
+on:
+  push:
+    branches:
+      - feature/high-speed-intelligent-inspector-v1
+  pull_request:
+    branches:
+      - main
+      - qa-toolkit/pipeline-inspector-v1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Compile inspector and tests
+        run: python -m py_compile tools/devsphere_qa/turbo_inspector.py tests/test_turbo_inspector.py
+      - name: Smoke test CLI
+        run: python tools/devsphere_qa/turbo_inspector.py --root .
