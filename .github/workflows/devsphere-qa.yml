@@ -12,13 +12,20 @@ jobs:
   toolkit-tests:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout verification branch
+      - name: Checkout verification branch by ref
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 1
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run unit tests
-        run: python -m unittest discover -s tests -v
-      - name: Compile Python sources
+      - name: Run legacy audit unit tests
+        run: python -m unittest tests.test_audit -v
+      - name: Run legacy pipeline inspector unit tests
+        run: python -m unittest tests.test_pipeline_inspector -v
+      - name: Compile legacy inspector sources
         run: python -m py_compile tools/devsphere_qa/audit.py tests/test_audit.py tools/pipeline_inspector/pipeline_inspector.py tests/test_pipeline_inspector.py
+      - name: Run legacy read-only audit against checkout
+        run: python tools/devsphere_qa/audit.py --root . --report /tmp/legacy-audit-report.json
