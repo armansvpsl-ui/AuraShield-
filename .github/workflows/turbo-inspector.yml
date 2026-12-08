@@ -20,7 +20,7 @@ jobs:
       # Reuse the legacy DevSphere QA workflow's proven API-snapshot strategy.
       # This avoids Git checkout transport/ref issues and tests the exact event commit.
       - name: Download source snapshot through GitHub API
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('fs');
@@ -56,7 +56,7 @@ jobs:
             core.info('Downloaded ' + files.length + ' files from commit ' + context.sha);
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
