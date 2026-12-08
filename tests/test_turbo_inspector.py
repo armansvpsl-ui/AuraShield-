@@ -35,7 +35,8 @@ class TurboInspectorTests(unittest.TestCase):
             root = Path(temp); self.make_project(root)
             gitlab_secret = "glpat-" + "B" * 24
             github_secret = "ghp_" + "C" * 36
-            private_key = "-----BEGIN OPENSSH PRIVATE KEY-----\nexample-key-material\n"
+            private_key_header = "-----BEGIN " + "OPENSSH PRIVATE KEY-----"
+            private_key = private_key_header + "\nexample-key-material\n"
             (root / ".env.local").write_text("GITLAB_TOKEN=" + gitlab_secret + "\n", encoding="utf-8")
             (root / ".npmrc").write_text("//registry.npmjs.org/:_authToken=" + github_secret + "\n", encoding="utf-8")
             (root / "id_ed25519").write_text(private_key, encoding="utf-8")
