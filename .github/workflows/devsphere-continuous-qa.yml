@@ -88,7 +88,6 @@ jobs:
           python -m py_compile tools/devsphere_qa/mcp_server.py
 
       - name: Inspect GitHub repository source and configuration
-        continue-on-error: true
         run: |
           mkdir -p reports
           python tools/devsphere_qa/turbo_inspector.py \
