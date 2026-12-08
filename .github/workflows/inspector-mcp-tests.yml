@@ -1,0 +1,47 @@
+name: AuraShield Inspector MCP Tests
+
+on:
+  push:
+    branches:
+      - feature/aurashield-inspector-mcp-v1
+  pull_request:
+    branches:
+      - feature/high-speed-intelligent-inspector-v1
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mcp-adapter-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source (SHA-256 Git repository)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin https://github.com/${GITHUB_REPOSITORY}.git
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --no-tags --depth=1 origin refs/heads/feature/aurashield-inspector-mcp-v1
+          git checkout --detach FETCH_HEAD
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install MCP SDK
+        run: python -m pip install -r requirements-mcp.txt
+
+      - name: Run MCP adapter safety and client integration tests
+        run: python -m unittest discover -s tests -p 'test_inspector_mcp_server.py' -v
+
+      - name: Run existing Turbo Inspector tests
+        run: python -m unittest discover -s tests -p 'test_turbo_inspector.py' -v
+
+      - name: Compile Inspector and MCP sources
+        run: |
+          python -m py_compile tools/devsphere_qa/turbo_inspector.py
+          python -m py_compile tools/devsphere_qa/mcp_server.py
