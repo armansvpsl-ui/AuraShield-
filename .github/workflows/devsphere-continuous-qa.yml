@@ -1,0 +1,136 @@
+name: AuraShield DevSphere Continuous QA
+
+on:
+  push:
+    branches:
+      - feature/gitlab-devsphere-inspector-bridge
+  workflow_dispatch:
+    inputs:
+      gitlab_project_id:
+        description: "GitLab project ID (default: AuraShield DevSphere)"
+        required: true
+        default: "89631903"
+        type: string
+      gitlab_ref:
+        description: "GitLab branch or tag to inspect"
+        required: true
+        default: "main"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devsphere-qa-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  inspector-tests:
+    name: Inspector unit and safety tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Inspector toolkit
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install MCP test dependency
+        run: python -m pip install -r requirements-mcp.txt
+
+      - name: Run Inspector and MCP safety tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Compile Inspector sources
+        run: |
+          python -m py_compile tools/devsphere_qa/turbo_inspector.py
+          python -m py_compile tools/devsphere_qa/mcp_server.py
+
+  inspect-gitlab-source:
+    name: Read-only scan of GitLab DevSphere source
+    if: github.event_name == 'workflow_dispatch'
+    needs: inspector-tests
+    runs-on: ubuntu-latest
+    env:
+      GITLAB_PROJECT_ID: ${{ inputs.gitlab_project_id }}
+      GITLAB_REF: ${{ inputs.gitlab_ref }}
+      GITLAB_READ_TOKEN: ${{ secrets.GITLAB_READ_TOKEN }}
+    steps:
+      - name: Checkout Inspector toolkit
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Validate read-only GitLab access settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITLAB_PROJECT_ID" =~ ^[0-9]+$ ]] || { echo "GitLab project ID must be numeric."; exit 2; }
+          [[ -n "$GITLAB_REF" ]] || { echo "GitLab ref is required."; exit 2; }
+          [[ -n "$GITLAB_READ_TOKEN" ]] || { echo "Missing GitHub Actions secret GITLAB_READ_TOKEN. Add a GitLab read-only token with read_api and read_repository scopes."; exit 2; }
+
+      - name: Download GitLab repository archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target reports
+          curl --silent --show-error --fail --location \
+            --header "PRIVATE-TOKEN: ${GITLAB_READ_TOKEN}" \
+            --get --data-urlencode "sha=${GITLAB_REF}" \
+            "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/repository/archive.tar.gz" \
+            --output /tmp/devsphere-source.tar.gz
+
+      - name: Safely extract source archive
+        run: |
+          python - <<'PY'
+          import tarfile
+          from pathlib import Path, PurePosixPath
+
+          destination = Path("target").resolve()
+          with tarfile.open("/tmp/devsphere-source.tar.gz", "r:gz") as archive:
+              for member in archive.getmembers():
+                  name = PurePosixPath(member.name)
+                  if name.is_absolute() or ".." in name.parts:
+                      raise SystemExit(f"Unsafe archive path rejected: {member.name}")
+                  if member.issym() or member.islnk() or member.isdev():
+                      raise SystemExit(f"Archive link/device rejected: {member.name}")
+                  parts = name.parts[1:]  # remove GitLab's generated top-level folder
+                  if not parts:
+                      continue
+                  output = destination.joinpath(*parts)
+                  if not output.resolve().is_relative_to(destination):
+                      raise SystemExit(f"Archive path escaped target: {member.name}")
+                  if member.isdir():
+                      output.mkdir(parents=True, exist_ok=True)
+                  elif member.isfile():
+                      output.parent.mkdir(parents=True, exist_ok=True)
+                      source = archive.extractfile(member)
+                      if source is None:
+                          raise SystemExit(f"Unable to read archive file: {member.name}")
+                      with source, output.open("wb") as target_file:
+                          target_file.write(source.read())
+                  else:
+                      raise SystemExit(f"Unsupported archive entry rejected: {member.name}")
+          PY
+
+      - name: Run High-Speed Intelligent Inspector against GitLab source
+        run: |
+          python tools/devsphere_qa/turbo_inspector.py \
+            --root target \
+            --workers 8 \
+            --max-file-mb 2 \
+            --report reports/devsphere-inspector-report.json
+
+      - name: Upload JSON inspection report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurashield-devsphere-inspector-report
+          path: reports/devsphere-inspector-report.json
+          if-no-files-found: warn
+          retention-days: 14
