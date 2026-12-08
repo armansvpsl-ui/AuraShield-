@@ -12,7 +12,7 @@ jobs:
     runs-on: [self-hosted, linux, x64]
     steps:
       - name: Download exact repository snapshot
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('fs');
@@ -48,7 +48,7 @@ jobs:
             core.info('Downloaded ' + files.length + ' files from commit ' + context.sha);
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
