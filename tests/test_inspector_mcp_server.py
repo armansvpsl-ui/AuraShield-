@@ -8,6 +8,7 @@ from unittest.mock import patch
 from mcp import Client
 
 from tools.devsphere_qa import mcp_server
+from tools.devsphere_qa.turbo_inspector import VERSION as INSPECTOR_VERSION
 
 
 class InspectorMCPPathSafetyTests(unittest.TestCase):
@@ -65,6 +66,8 @@ class InspectorMCPClientIntegrationTests(unittest.TestCase):
                 self.assertTrue(payload["read_only"])
                 self.assertFalse(payload["executes_project_code"])
                 self.assertFalse(payload["modifies_project_files"])
+                self.assertEqual(payload["adapter_version"], mcp_server._ADAPTER_VERSION)
+                self.assertEqual(payload["inspector_version"], INSPECTOR_VERSION)
 
         asyncio.run(exercise())
 
