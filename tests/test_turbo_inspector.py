@@ -30,6 +30,29 @@ class TurboInspectorTests(unittest.TestCase):
             self.assertIn("GITHUB_TOKEN", {f["code"] for f in result["findings"]})
             self.assertNotIn(secret, json.dumps(result))
 
+    def test_scans_env_and_credential_files_without_exposing_values(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); self.make_project(root)
+            gitlab_secret = "glpat-" + "B" * 24
+            github_secret = "ghp_" + "C" * 36
+            private_key = "-----BEGIN OPENSSH PRIVATE KEY-----\nexample-key-material\n"
+            (root / ".env.local").write_text("GITLAB_TOKEN=" + gitlab_secret + "\n", encoding="utf-8")
+            (root / ".npmrc").write_text("//registry.npmjs.org/:_authToken=" + github_secret + "\n", encoding="utf-8")
+            (root / "id_ed25519").write_text(private_key, encoding="utf-8")
+            result = inspect(root, workers=3)
+            self.assertEqual(result["status"], "FAIL")
+            self.assertEqual(
+                {(finding["code"], finding["path"]) for finding in result["findings"]},
+                {
+                    ("GITLAB_TOKEN", ".env.local"),
+                    ("GITHUB_TOKEN", ".npmrc"),
+                    ("PRIVATE_KEY_BLOCK", "id_ed25519"),
+                },
+            )
+            rendered = json.dumps(result)
+            for secret in (gitlab_secret, github_secret, "example-key-material"):
+                self.assertNotIn(secret, rendered)
+
     def test_cache_reuses_unchanged_files(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); self.make_project(root)

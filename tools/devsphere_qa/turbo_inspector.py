@@ -6,10 +6,12 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 EXCLUDED_DIRS = {".git", ".hg", ".svn", ".venv", "venv", "__pycache__", "node_modules", "vendor", "build", "dist", "target", ".gradle", ".idea", ".next", ".turbo", "Pods", "DerivedData", "coverage"}
 SOURCE_SUFFIXES = {".py", ".pyi", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte", ".html", ".htm", ".css", ".scss", ".sass", ".less", ".java", ".kt", ".kts", ".swift", ".m", ".mm", ".h", ".hpp", ".c", ".cc", ".cpp", ".cs", ".go", ".rs", ".rb", ".php", ".dart", ".scala", ".sh", ".bash", ".zsh", ".ps1", ".sql", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties", ".xml", ".gradle", ".json", ".tf", ".hcl", ".md"}
 SPECIAL_FILES = {"Dockerfile", "Makefile", "Jenkinsfile", ".gitlab-ci.yml", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "Cargo.lock", "poetry.lock", "Pipfile.lock", "Gemfile.lock", "Podfile.lock"}
+SECRET_CONFIG_FILES = {".npmrc", ".pypirc", ".netrc", ".git-credentials", "credentials", "id_rsa", "id_ecdsa", "id_ed25519", "id_ed25519_sk"}
+SECRET_FILE_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
 PLATFORM_MARKERS = {
     "Android": ("settings.gradle", "settings.gradle.kts", "AndroidManifest.xml", "build.gradle", "build.gradle.kts"),
     "iOS": ("Package.swift", "Podfile", "project.pbxproj", "Info.plist"),
@@ -30,6 +32,20 @@ SECRET_PATTERNS = (
     ("SUPABASE_SECRET", re.compile(r"\bsb_secret_[A-Za-z0-9_-]{20,}\b")),
 )
 
+def _is_inspectable_file(path: Path) -> bool:
+    name = path.name
+    lower_name = name.lower()
+    suffix = path.suffix.lower()
+    return (
+        name in SPECIAL_FILES
+        or lower_name in SECRET_CONFIG_FILES
+        or lower_name == ".env"
+        or lower_name.startswith(".env.")
+        or lower_name.startswith(".envrc")
+        or suffix in SOURCE_SUFFIXES
+        or suffix in SECRET_FILE_SUFFIXES
+    )
+
 def _iter_files(root: Path, max_file_bytes: int, cache_path: Path | None):
     cache_abs = cache_path.resolve() if cache_path else None
     for current, dirs, files in os.walk(root, followlinks=False):
@@ -42,7 +58,7 @@ def _iter_files(root: Path, max_file_bytes: int, cache_path: Path | None):
                     continue
                 if cache_abs and path.resolve() == cache_abs:
                     continue
-                if path.name not in SPECIAL_FILES and path.suffix.lower() not in SOURCE_SUFFIXES:
+                if not _is_inspectable_file(path):
                     continue
                 stat = path.stat()
                 if stat.st_size <= max_file_bytes:

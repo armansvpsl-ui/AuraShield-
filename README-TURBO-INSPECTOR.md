@@ -1,6 +1,6 @@
 # AuraShield High-Speed Intelligent Inspector
 
-Version: 1.0.0
+Version: 1.0.1
 Base: AuraShield DevSphere QA Toolkit branch
 Safety: read-only by default; no project code execution, network calls, deployments, or source edits.
 
@@ -9,6 +9,7 @@ Safety: read-only by default; no project code execution, network calls, deployme
 - Universal source/configuration discovery for common languages and frameworks.
 - Platform marker detection for Android, iOS, Web, Windows, macOS, Linux, Docker, GitHub Actions, and GitLab CI.
 - High-confidence credential-pattern warnings; matched values are never printed.
+- Explicit coverage for .env variants, common package credential files, SSH private-key filenames, and PEM/key/P12/PFX files.
 - Optional incremental metadata cache and explicit JSON report.
 - Symlink exclusion, generated/vendor directory exclusion, and configurable maximum file size.
 - Structured counts, cache hits, worker count, elapsed time, and limitations.
