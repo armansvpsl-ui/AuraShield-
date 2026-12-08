@@ -87,6 +87,25 @@ jobs:
           python -m py_compile tools/devsphere_qa/turbo_inspector.py
           python -m py_compile tools/devsphere_qa/mcp_server.py
 
+      - name: Inspect GitHub repository source and configuration
+        continue-on-error: true
+        run: |
+          mkdir -p reports
+          python tools/devsphere_qa/turbo_inspector.py \
+            --root . \
+            --workers 8 \
+            --max-file-mb 2 \
+            --report reports/aurashield-github-repository-report.json
+
+      - name: Upload GitHub repository inspection report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurashield-github-repository-inspection
+          path: reports/aurashield-github-repository-report.json
+          if-no-files-found: warn
+          retention-days: 14
+
   inspect-gitlab-source:
     name: Read-only scan of GitLab DevSphere source
     if: github.event_name == 'workflow_dispatch'
@@ -148,9 +167,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$GITLAB_PROJECT_ID" =~ ^[0-9]+$ ]] || { echo "GitLab project ID must be numeric."; exit 2; }
-          [[ -n "$GITLAB_REF" ]] || { echo "GitLab ref is required."; exit 2; }
-          [[ -n "$GITLAB_READ_TOKEN" ]] || { echo "Missing GitHub Actions secret GITLAB_READ_TOKEN. Add a GitLab read-only token with read_api and read_repository scopes."; exit 2; }
+          [[ "${GITLAB_PROJECT_ID}" =~ ^[0-9]+$ ]] || { echo "GitLab project ID must be numeric."; exit 2; }
+          [[ -n "${GITLAB_REF}" ]] || { echo "GitLab ref is required."; exit 2; }
+          [[ -n "${GITLAB_READ_TOKEN}" ]] || { echo "Missing GitHub Actions secret GITLAB_READ_TOKEN. Add a GitLab read-only token with read_api and read_repository scopes."; exit 2; }
 
       - name: Download GitLab repository archive
         shell: bash
