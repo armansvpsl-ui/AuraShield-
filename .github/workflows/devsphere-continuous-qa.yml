@@ -98,7 +98,7 @@ jobs:
 
       - name: Upload GitHub repository inspection report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: aurashield-github-repository-inspection
           path: reports/aurashield-github-repository-report.json
@@ -224,7 +224,7 @@ jobs:
 
       - name: Upload JSON inspection report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: aurashield-devsphere-inspector-report
           path: reports/devsphere-inspector-report.json
