@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
+        with:
+          ref: feature/aurashield-inspector-mcp-v1
 
       - name: Set up Python
         uses: actions/setup-python@v7
