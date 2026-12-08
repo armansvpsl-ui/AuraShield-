@@ -17,10 +17,15 @@ jobs:
   mcp-adapter-tests:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v5
-        with:
-          ref: feature/aurashield-inspector-mcp-v1
+      - name: Checkout source (SHA-256 Git repository)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin https://github.com/${GITHUB_REPOSITORY}.git
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --no-tags --depth=1 origin refs/heads/feature/aurashield-inspector-mcp-v1
+          git checkout --detach FETCH_HEAD
 
       - name: Set up Python
         uses: actions/setup-python@v7
