@@ -29,10 +29,47 @@ jobs:
     name: Inspector unit and safety tests
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Inspector toolkit
-        uses: actions/checkout@v5
-        with:
-          ref: feature/gitlab-devsphere-inspector-bridge
+      - name: Download Inspector toolkit source via GitHub API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --silent --show-error --fail --location \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_REF_NAME}" \
+            --output /tmp/inspector-toolkit.tar.gz
+          python - <<'PY'
+          import tarfile
+          from pathlib import Path, PurePosixPath
+
+          destination = Path.cwd().resolve()
+          with tarfile.open("/tmp/inspector-toolkit.tar.gz", "r:gz") as archive:
+              for member in archive.getmembers():
+                  name = PurePosixPath(member.name)
+                  if name.is_absolute() or ".." in name.parts:
+                      raise SystemExit(f"Unsafe archive path rejected: {member.name}")
+                  if member.issym() or member.islnk() or member.isdev():
+                      raise SystemExit(f"Archive link/device rejected: {member.name}")
+                  parts = name.parts[1:]
+                  if not parts:
+                      continue
+                  output = destination.joinpath(*parts)
+                  if not output.resolve().is_relative_to(destination):
+                      raise SystemExit(f"Archive path escaped workspace: {member.name}")
+                  if member.isdir():
+                      output.mkdir(parents=True, exist_ok=True)
+                  elif member.isfile():
+                      output.parent.mkdir(parents=True, exist_ok=True)
+                      source = archive.extractfile(member)
+                      if source is None:
+                          raise SystemExit(f"Unable to read archive file: {member.name}")
+                      with source, output.open("wb") as target_file:
+                          target_file.write(source.read())
+                  else:
+                      raise SystemExit(f"Unsupported archive entry rejected: {member.name}")
+          PY
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -60,10 +97,47 @@ jobs:
       GITLAB_REF: ${{ inputs.gitlab_ref }}
       GITLAB_READ_TOKEN: ${{ secrets.GITLAB_READ_TOKEN }}
     steps:
-      - name: Checkout Inspector toolkit
-        uses: actions/checkout@v5
-        with:
-          ref: feature/gitlab-devsphere-inspector-bridge
+      - name: Download Inspector toolkit source via GitHub API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --silent --show-error --fail --location \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_REF_NAME}" \
+            --output /tmp/inspector-toolkit.tar.gz
+          python - <<'PY'
+          import tarfile
+          from pathlib import Path, PurePosixPath
+
+          destination = Path.cwd().resolve()
+          with tarfile.open("/tmp/inspector-toolkit.tar.gz", "r:gz") as archive:
+              for member in archive.getmembers():
+                  name = PurePosixPath(member.name)
+                  if name.is_absolute() or ".." in name.parts:
+                      raise SystemExit(f"Unsafe archive path rejected: {member.name}")
+                  if member.issym() or member.islnk() or member.isdev():
+                      raise SystemExit(f"Archive link/device rejected: {member.name}")
+                  parts = name.parts[1:]
+                  if not parts:
+                      continue
+                  output = destination.joinpath(*parts)
+                  if not output.resolve().is_relative_to(destination):
+                      raise SystemExit(f"Archive path escaped workspace: {member.name}")
+                  if member.isdir():
+                      output.mkdir(parents=True, exist_ok=True)
+                  elif member.isfile():
+                      output.parent.mkdir(parents=True, exist_ok=True)
+                      source = archive.extractfile(member)
+                      if source is None:
+                          raise SystemExit(f"Unable to read archive file: {member.name}")
+                      with source, output.open("wb") as target_file:
+                          target_file.write(source.read())
+                  else:
+                      raise SystemExit(f"Unsupported archive entry rejected: {member.name}")
+          PY
 
       - name: Set up Python
         uses: actions/setup-python@v6
