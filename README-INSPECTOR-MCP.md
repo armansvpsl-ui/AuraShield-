@@ -26,7 +26,7 @@ python -m pip install -r requirements-mcp.txt
 
 ## Run locally (STDIO)
 
-Run from the repository root:
+Run from the repository root.
 
 Linux/macOS:
 ```bash
@@ -70,20 +70,24 @@ an authenticated gateway and be reviewed separately.
 
 The last report is held in memory and is lost when the process restarts.
 
-## Tests
+## Verification
 
-```bash
-python -m unittest tests.test_inspector_mcp_server -v
-python -m unittest tests.test_turbo_inspector -v
-```
+The dedicated workflow performs:
+1. MCP SDK installation.
+2. MCP adapter path-safety tests.
+3. In-memory official MCP client handshake and tool discovery.
+4. Capability tool invocation.
+5. End-to-end scan and report retrieval against a temporary workspace, including a source-read-only assertion.
+6. Existing Turbo Inspector unit tests.
+7. Python compilation.
 
-The MCP adapter tests validate path boundaries and symlink rejection. A passing unit test
-run does not certify deployment, remote connectivity, native platform builds, or the
-Inspector's full security coverage.
+These tests do not certify remote deployment, native platform builds, or the Inspector's
+full security coverage. The Inspector's credential-pattern checks are heuristic and may
+miss secrets or report false positives.
 
 ## ChatGPT connection status
 
 This repository contains the server implementation only. ChatGPT connection requires
 an account and client surface that support custom MCP servers, plus a reachable,
 authenticated HTTPS endpoint for remote use. This project intentionally does not deploy
-a public endpoint or create paid cloud resources.
+a public endpoint or create paid cloud resources. Local STDIO is not a remote endpoint.
