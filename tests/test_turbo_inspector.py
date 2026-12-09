@@ -64,6 +64,18 @@ class TurboInspectorTests(unittest.TestCase):
             self.assertGreater(second["summary"]["files_from_cache"], 0)
             cache.unlink(missing_ok=True)
 
+    def test_reports_python_syntax_errors_without_execution(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_project(root)
+            (root / "app" / "broken.py").write_text("def broken(:\n    pass\n", encoding="utf-8")
+            result = inspect(root, workers=2)
+            matches = [f for f in result["findings"] if f["code"] == "PYTHON_SYNTAX_ERROR"]
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(matches[0]["path"], "app/broken.py")
+            self.assertEqual(matches[0]["severity"], "ERROR")
+            self.assertEqual(result["status"], "FAIL")
+
     def test_source_tree_is_read_only_without_explicit_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); self.make_project(root)
