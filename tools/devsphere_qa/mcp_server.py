@@ -9,9 +9,11 @@ import os
 from pathlib import Path
 from typing import Any
 
+from tools.devsphere_qa.turbo_inspector import VERSION as INSPECTOR_VERSION
 from tools.devsphere_qa.turbo_inspector import inspect as turbo_inspect
 
 _SERVER_NAME = "AuraShield High-Speed Intelligent Inspector"
+_ADAPTER_VERSION = "1.0.4"
 _last_report: dict[str, Any] | None = None
 
 
@@ -69,8 +71,8 @@ def build_server():
         """Return supported inspection capabilities and safety boundaries."""
         return {
             "name": _SERVER_NAME,
-            "adapter_version": "1.0.0",
-            "inspector_version": "1.0.0",
+            "adapter_version": _ADAPTER_VERSION,
+            "inspector_version": INSPECTOR_VERSION,
             "tools": [
                 "inspector_scan_project",
                 "inspector_get_report",
@@ -87,6 +89,7 @@ def build_server():
                 "Does not run project builds, scripts, or unit tests.",
                 "Does not replace platform SDK validation or a dedicated SAST product.",
                 "The current Turbo Inspector uses heuristic credential-pattern checks.",
+                "Python AST, JSON, and XML are parsed locally; JavaScript/TypeScript, YAML, and Gradle are not compiler-validated.",
             ],
         }
 

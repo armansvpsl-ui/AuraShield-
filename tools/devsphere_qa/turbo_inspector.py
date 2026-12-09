@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """High-speed, read-only, multi-platform source/configuration inspector."""
 from __future__ import annotations
-import argparse, hashlib, json, os, re, sys, time
+import argparse, ast, hashlib, json, os, plistlib, re, shutil, subprocess, sys, time, xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-VERSION = "1.0.0"
+VERSION = "1.0.4"
 EXCLUDED_DIRS = {".git", ".hg", ".svn", ".venv", "venv", "__pycache__", "node_modules", "vendor", "build", "dist", "target", ".gradle", ".idea", ".next", ".turbo", "Pods", "DerivedData", "coverage"}
-SOURCE_SUFFIXES = {".py", ".pyi", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte", ".html", ".htm", ".css", ".scss", ".sass", ".less", ".java", ".kt", ".kts", ".swift", ".m", ".mm", ".h", ".hpp", ".c", ".cc", ".cpp", ".cs", ".go", ".rs", ".rb", ".php", ".dart", ".scala", ".sh", ".bash", ".zsh", ".ps1", ".sql", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties", ".xml", ".gradle", ".json", ".tf", ".hcl", ".md"}
+SOURCE_SUFFIXES = {".py", ".pyi", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte", ".html", ".htm", ".css", ".scss", ".sass", ".less", ".java", ".kt", ".kts", ".swift", ".m", ".mm", ".h", ".hpp", ".c", ".cc", ".cpp", ".cs", ".go", ".rs", ".rb", ".php", ".dart", ".scala", ".sh", ".bash", ".zsh", ".ps1", ".sql", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties", ".xml", ".plist", ".gradle", ".json", ".tf", ".hcl", ".md"}
 SPECIAL_FILES = {"Dockerfile", "Makefile", "Jenkinsfile", ".gitlab-ci.yml", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "Cargo.lock", "poetry.lock", "Pipfile.lock", "Gemfile.lock", "Podfile.lock"}
+SECRET_CONFIG_FILES = {".npmrc", ".pypirc", ".netrc", ".git-credentials", "credentials", "id_rsa", "id_ecdsa", "id_ed25519", "id_ed25519_sk"}
+SECRET_FILE_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
 PLATFORM_MARKERS = {
     "Android": ("settings.gradle", "settings.gradle.kts", "AndroidManifest.xml", "build.gradle", "build.gradle.kts"),
     "iOS": ("Package.swift", "Podfile", "project.pbxproj", "Info.plist"),
@@ -21,14 +23,38 @@ PLATFORM_MARKERS = {
     "GitHub Actions": (".github/workflows/",),
     "GitLab CI": (".gitlab-ci.yml",),
 }
+ANDROID_CONFIG_PATTERNS = (
+    ("ANDROID_CLEARTEXT_TRAFFIC_ENABLED", re.compile(r"""\bandroid:usesCleartextTraffic\s*=\s*["']true["']""", re.I)),
+    ("ANDROID_DEBUGGABLE_ENABLED", re.compile(r"""\bandroid:debuggable\s*=\s*["']true["']""", re.I)),
+    ("GRADLE_DYNAMIC_VERSION", re.compile(r"""\b(?:implementation|api|runtimeOnly|testImplementation)\s*(?:\(\s*)?["'][^"']+:[^"']+:[^"']*\+[^"']*["']""", re.I)),
+    ("GRADLE_INSECURE_REPOSITORY", re.compile(r"""\burl\s*(?:=)?\s*["']http://""", re.I)),
+)
 SECRET_PATTERNS = (
     ("PRIVATE_KEY_BLOCK", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
     ("GITHUB_TOKEN", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b")),
     ("GITLAB_TOKEN", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}\b")),
     ("OPENAI_SECRET", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{30,}\b")),
     ("AWS_ACCESS_KEY", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("AWS_SECRET_KEY", re.compile(r"(?i)aws_secret_access_key\s*[:=]\s*['\"]?[A-Za-z0-9/+=]{40}")),
+    ("SLACK_TOKEN", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{20,}\b")),
+    ("STRIPE_SECRET", re.compile(r"\bsk_live_[A-Za-z0-9]{20,}\b")),
+    ("GOOGLE_API_KEY", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
     ("SUPABASE_SECRET", re.compile(r"\bsb_secret_[A-Za-z0-9_-]{20,}\b")),
 )
+
+def _is_inspectable_file(path: Path) -> bool:
+    name = path.name
+    lower_name = name.lower()
+    suffix = path.suffix.lower()
+    return (
+        name in SPECIAL_FILES
+        or lower_name in SECRET_CONFIG_FILES
+        or lower_name == ".env"
+        or lower_name.startswith(".env.")
+        or lower_name.startswith(".envrc")
+        or suffix in SOURCE_SUFFIXES
+        or suffix in SECRET_FILE_SUFFIXES
+    )
 
 def _iter_files(root: Path, max_file_bytes: int, cache_path: Path | None):
     cache_abs = cache_path.resolve() if cache_path else None
@@ -42,7 +68,7 @@ def _iter_files(root: Path, max_file_bytes: int, cache_path: Path | None):
                     continue
                 if cache_abs and path.resolve() == cache_abs:
                     continue
-                if path.name not in SPECIAL_FILES and path.suffix.lower() not in SOURCE_SUFFIXES:
+                if not _is_inspectable_file(path):
                     continue
                 stat = path.stat()
                 if stat.st_size <= max_file_bytes:
@@ -70,13 +96,112 @@ def _scan_one(item, root: Path):
             data = raw.read()
         digest.update(data)
         text = data.decode("utf-8", errors="replace")
+        suffix = path.suffix.lower()
+        if suffix in {".js", ".mjs", ".cjs"}:
+            node = shutil.which("node")
+            if node:
+                try:
+                    checked = subprocess.run(
+                        [node, "--check", str(path)],
+                        capture_output=True, text=True, timeout=10, check=False
+                    )
+                    if checked.returncode:
+                        match = re.search(r":(\d+)\s*\n", checked.stderr)
+                        findings.append({
+                            "severity": "ERROR", "code": "JAVASCRIPT_SYNTAX_ERROR", "path": rel,
+                            "line": int(match.group(1)) if match else 1,
+                            "message": "Node.js parser rejected JavaScript syntax; source was not executed."
+                        })
+                except subprocess.TimeoutExpired:
+                    findings.append({
+                        "severity": "WARN", "code": "JAVASCRIPT_VALIDATION_TIMEOUT", "path": rel,
+                        "line": 1, "message": "JavaScript parser exceeded the 10-second limit."
+                    })
+            else:
+                findings.append({
+                    "severity": "WARN", "code": "JAVASCRIPT_VALIDATION_UNAVAILABLE", "path": rel,
+                    "line": 1, "message": "Node.js is unavailable; JavaScript syntax was not validated."
+                })
+        elif suffix in {".py", ".pyi"}:
+            try:
+                ast.parse(text, filename=rel)
+            except SyntaxError as exc:
+                findings.append({
+                    "severity": "ERROR", "code": "PYTHON_SYNTAX_ERROR", "path": rel,
+                    "line": exc.lineno or 1,
+                    "message": "Python syntax validation failed; source was not executed."
+                })
+        elif suffix == ".json":
+            try:
+                json.loads(text)
+            except json.JSONDecodeError as exc:
+                findings.append({
+                    "severity": "ERROR", "code": "JSON_SYNTAX_ERROR", "path": rel,
+                    "line": exc.lineno,
+                    "message": "JSON parsing failed; configuration was not executed."
+                })
+        elif suffix == ".plist":
+            try:
+                if data.startswith(b"bplist00"):
+                    plist_value = plistlib.loads(data)
+                    if not isinstance(plist_value, dict):
+                        findings.append({
+                            "severity": "ERROR", "code": "IOS_PLIST_ROOT_INVALID", "path": rel,
+                            "line": 1, "message": "iOS Info.plist root value must be a dictionary."
+                        })
+                else:
+                    xml_root = ET.fromstring(text)
+                    root_name = xml_root.tag.rsplit("}", 1)[-1] if isinstance(xml_root.tag, str) else ""
+                    if path.name == "Info.plist" and root_name != "plist":
+                        findings.append({
+                            "severity": "ERROR", "code": "IOS_PLIST_ROOT_INVALID", "path": rel,
+                            "line": 1, "message": "iOS Info.plist root element must be <plist>."
+                        })
+            except (ET.ParseError, plistlib.InvalidFileException, ValueError) as exc:
+                line = exc.position[0] if isinstance(exc, ET.ParseError) and exc.position else 1
+                findings.append({
+                    "severity": "ERROR", "code": "IOS_PLIST_SYNTAX_ERROR", "path": rel,
+                    "line": line, "message": "Property list parsing failed; configuration was not executed."
+                })
+        elif suffix == ".xml":
+            try:
+                xml_root = ET.fromstring(text)
+                root_name = xml_root.tag.rsplit("}", 1)[-1] if isinstance(xml_root.tag, str) else ""
+                if path.name == "AndroidManifest.xml" and root_name != "manifest":
+                    findings.append({
+                        "severity": "ERROR", "code": "ANDROID_MANIFEST_ROOT_INVALID", "path": rel,
+                        "line": 1, "message": "Android manifest root element must be <manifest>."
+                    })
+            except ET.ParseError as exc:
+                line = exc.position[0] if exc.position else 1
+                findings.append({
+                    "severity": "ERROR", "code": "XML_SYNTAX_ERROR", "path": rel,
+                    "line": line,
+                    "message": "XML parsing failed; configuration was not executed."
+                })
         for line_number, line in enumerate(text.splitlines(), 1):
             for code, pattern in SECRET_PATTERNS:
                 if pattern.search(line):
                     findings.append({"severity": "HIGH", "code": code, "path": rel, "line": line_number, "message": "Possible credential detected; matched value omitted."})
+            if path.name == "AndroidManifest.xml":
+                for code, pattern in ANDROID_CONFIG_PATTERNS[:2]:
+                    if pattern.search(line):
+                        findings.append({"severity": "WARN", "code": code, "path": rel, "line": line_number, "message": "Review Android manifest security setting."})
+            if suffix in {".gradle", ".kts"}:
+                for code, pattern in ANDROID_CONFIG_PATTERNS[2:]:
+                    if pattern.search(line):
+                        findings.append({"severity": "WARN", "code": code, "path": rel, "line": line_number, "message": "Review Gradle dependency or repository configuration."})
     except OSError:
         findings.append({"severity": "WARN", "code": "FILE_READ_FAILED", "path": rel})
     return rel, digest.hexdigest(), findings, stat.st_size, stat.st_mtime_ns
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as raw:
+        for chunk in iter(lambda: raw.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
 
 def inspect(root: Path, workers: int | None = None, cache_file: Path | None = None, max_file_bytes: int = 2 * 1024 * 1024) -> dict[str, Any]:
     started = time.perf_counter()
@@ -99,9 +224,13 @@ def inspect(root: Path, workers: int | None = None, cache_file: Path | None = No
     for path, stat in files:
         rel = path.relative_to(root).as_posix()
         previous = cache.get(rel)
-        if previous and previous.get("size") == stat.st_size and previous.get("mtime_ns") == stat.st_mtime_ns:
+        try:
+            current_digest = _sha256_file(path) if previous and previous.get("digest") else None
+        except OSError:
+            current_digest = None
+        if previous and current_digest and previous.get("digest") == current_digest:
             cached_count += 1
-            next_cache[rel] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns, "digest": previous.get("digest", ""), "findings": previous.get("findings", [])}
+            next_cache[rel] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns, "digest": current_digest, "findings": previous.get("findings", [])}
             findings.extend(previous.get("findings", []))
         else:
             jobs.append((path, stat))
@@ -127,7 +256,9 @@ def inspect(root: Path, workers: int | None = None, cache_file: Path | None = No
             "Static inspection only; project code, builds, scripts, and tests are not executed.",
             "No online vulnerability database or live GitHub/GitLab API is queried.",
             "Platform build validation requires the relevant SDK and compatible host.",
-            "Metadata cache reuses results when file size and modification time are unchanged; run without --cache for strongest assurance.",
+            "Python AST, JSON, and XML syntax are parsed locally; JavaScript is checked with Node.js when available. TypeScript/JSX, YAML, and Gradle syntax are not compiler-validated.",
+            "Android manifest and Gradle security checks are advisory heuristics, not a substitute for Android Lint or a Gradle build.",
+            "Metadata cache verifies a SHA-256 content digest before reusing findings; run without --cache for a full uncached scan.",
             "Credential-pattern checks are heuristic and may miss secrets or report false positives."
         ],
         "findings": findings
