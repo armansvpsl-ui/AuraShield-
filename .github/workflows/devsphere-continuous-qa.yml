@@ -3,6 +3,11 @@ name: AuraShield DevSphere Continuous QA
 on:
   workflow_dispatch:
     inputs:
+      scan_gitlab:
+        description: "Also scan private GitLab source (requires GITLAB_READ_TOKEN secret)"
+        required: true
+        default: false
+        type: boolean
       gitlab_project_id:
         description: "GitLab project ID (default: AuraShield DevSphere)"
         required: true
@@ -104,7 +109,7 @@ jobs:
 
   inspect-gitlab-source:
     name: Read-only scan of GitLab DevSphere source
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.scan_gitlab == true
     needs: inspector-tests
     runs-on: ubuntu-latest
     env:
