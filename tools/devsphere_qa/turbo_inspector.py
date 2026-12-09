@@ -167,7 +167,10 @@ def inspect(root: Path, workers: int | None = None, cache_file: Path | None = No
     for path, stat in files:
         rel = path.relative_to(root).as_posix()
         previous = cache.get(rel)
-        current_digest = _sha256_file(path) if previous and previous.get("digest") else None
+        try:
+            current_digest = _sha256_file(path) if previous and previous.get("digest") else None
+        except OSError:
+            current_digest = None
         if previous and current_digest and previous.get("digest") == current_digest:
             cached_count += 1
             next_cache[rel] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns, "digest": current_digest, "findings": previous.get("findings", [])}
