@@ -76,7 +76,7 @@ class TurboInspectorTests(unittest.TestCase):
             inspect(root, cache_file=cache)
             original_stat = target.stat()
             secret = "ghp_" + "A" * 36
-            target.write_text("TOKEN='" + secret + "'\\n", encoding="utf-8")
+            target.write_text("TOKEN='" + secret + "'\n", encoding="utf-8")
             import os
             os.utime(target, ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns))
             result = inspect(root, cache_file=cache)
