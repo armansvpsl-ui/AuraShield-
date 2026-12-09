@@ -99,6 +99,26 @@ class TurboInspectorTests(unittest.TestCase):
             self.assertEqual(matches[0]["path"], "android/AndroidManifest.xml")
             self.assertEqual(matches[0]["severity"], "ERROR")
 
+    def test_reports_invalid_android_manifest_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_project(root)
+            (root / "android" / "AndroidManifest.xml").write_text("<application />", encoding="utf-8")
+            result = inspect(root, workers=2)
+            matches = [f for f in result["findings"] if f["code"] == "ANDROID_MANIFEST_ROOT_INVALID"]
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(matches[0]["severity"], "ERROR")
+
+    def test_reports_invalid_ios_plist_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_project(root)
+            (root / "Info.plist").write_text("<dict />", encoding="utf-8")
+            result = inspect(root, workers=2)
+            matches = [f for f in result["findings"] if f["code"] == "IOS_PLIST_ROOT_INVALID"]
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(matches[0]["severity"], "ERROR")
+
     def test_source_tree_is_read_only_without_explicit_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); self.make_project(root)
