@@ -160,8 +160,9 @@ class TurboInspectorTests(unittest.TestCase):
             self.make_project(root)
             manifest = root / "android" / "AndroidManifest.xml"
             manifest.write_text(
-                '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
-                'android:usesCleartextTraffic="true" android:debuggable="true" />',
+                '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+                '<application android:usesCleartextTraffic="true" android:debuggable="true" />'
+                '</manifest>',
                 encoding="utf-8",
             )
             gradle = root / "android" / "build.gradle.kts"
