@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """High-speed, read-only, multi-platform source/configuration inspector."""
 from __future__ import annotations
-import argparse, ast, hashlib, json, os, re, sys, time
+import argparse, ast, hashlib, json, os, re, sys, time, xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
@@ -90,7 +90,8 @@ def _scan_one(item, root: Path):
             data = raw.read()
         digest.update(data)
         text = data.decode("utf-8", errors="replace")
-        if path.suffix.lower() in {".py", ".pyi"}:
+        suffix = path.suffix.lower()
+        if suffix in {".py", ".pyi"}:
             try:
                 ast.parse(text, filename=rel)
             except SyntaxError as exc:
@@ -98,6 +99,25 @@ def _scan_one(item, root: Path):
                     "severity": "ERROR", "code": "PYTHON_SYNTAX_ERROR", "path": rel,
                     "line": exc.lineno or 1,
                     "message": "Python syntax validation failed; source was not executed."
+                })
+        elif suffix == ".json":
+            try:
+                json.loads(text)
+            except json.JSONDecodeError as exc:
+                findings.append({
+                    "severity": "ERROR", "code": "JSON_SYNTAX_ERROR", "path": rel,
+                    "line": exc.lineno,
+                    "message": "JSON parsing failed; configuration was not executed."
+                })
+        elif suffix in {".xml", ".plist"}:
+            try:
+                ET.fromstring(text)
+            except ET.ParseError as exc:
+                line = exc.position[0] if exc.position else 1
+                findings.append({
+                    "severity": "ERROR", "code": "XML_SYNTAX_ERROR", "path": rel,
+                    "line": line,
+                    "message": "XML parsing failed; configuration was not executed."
                 })
         for line_number, line in enumerate(text.splitlines(), 1):
             for code, pattern in SECRET_PATTERNS:
