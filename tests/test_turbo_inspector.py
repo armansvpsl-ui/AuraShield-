@@ -166,8 +166,8 @@ class TurboInspectorTests(unittest.TestCase):
             )
             gradle = root / "android" / "build.gradle.kts"
             gradle.write_text(
-                'dependencies { implementation("org.example:sample:1.+") }\\n'
-                'repositories { maven { url = "http://repo.example.org" } }\\n',
+                'dependencies { implementation("org.example:sample:1.+") }\n'
+                'repositories { maven { url = "http://repo.example.org" } }\n',
                 encoding="utf-8",
             )
             result = inspect(root, workers=2)
