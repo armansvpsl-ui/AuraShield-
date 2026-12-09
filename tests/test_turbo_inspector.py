@@ -1,4 +1,5 @@
 import json
+import plistlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -134,6 +135,25 @@ class TurboInspectorTests(unittest.TestCase):
             (root / "Info.plist").write_text("<dict />", encoding="utf-8")
             result = inspect(root, workers=2)
             matches = [f for f in result["findings"] if f["code"] == "IOS_PLIST_ROOT_INVALID"]
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(matches[0]["severity"], "ERROR")
+
+    def test_accepts_binary_ios_info_plist(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_project(root)
+            (root / "Info.plist").write_bytes(plistlib.dumps({"CFBundleName": "AuraShield"}))
+            result = inspect(root, workers=2)
+            self.assertNotIn("IOS_PLIST_SYNTAX_ERROR", {f["code"] for f in result["findings"]})
+            self.assertNotIn("IOS_PLIST_ROOT_INVALID", {f["code"] for f in result["findings"]})
+
+    def test_reports_malformed_binary_ios_info_plist(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_project(root)
+            (root / "Info.plist").write_bytes(b"bplist00invalid")
+            result = inspect(root, workers=2)
+            matches = [f for f in result["findings"] if f["code"] == "IOS_PLIST_SYNTAX_ERROR"]
             self.assertEqual(len(matches), 1)
             self.assertEqual(matches[0]["severity"], "ERROR")
 
