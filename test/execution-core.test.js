@@ -100,3 +100,46 @@ test('evidence store rejects likely secret-bearing records', async () => {
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+
+const { normalizeTaskResult, aggregateTaskResults } = require('../src/execution/task-result');
+
+test('task results require explicit verification before PASS', () => {
+  assert.throws(() => normalizeTaskResult({
+    taskId: 'unit-tests', projectId: 'demo', status: 'PASS'
+  }), /verified=true/);
+  const passed = normalizeTaskResult({
+    taskId: 'unit-tests', projectId: 'demo', status: 'PASS', verified: true
+  });
+  assert.equal(passed.verified, true);
+});
+
+test('BLOCKED tasks require a reason and remain blocked in aggregation', () => {
+  assert.throws(() => normalizeTaskResult({
+    taskId: 'container-tests', projectId: 'demo', status: 'BLOCKED'
+  }), /require a reason/);
+  const summary = aggregateTaskResults([
+    { taskId: 'inventory', projectId: 'demo', status: 'PASS', verified: true },
+    { taskId: 'container-tests', projectId: 'demo', status: 'BLOCKED', reason: 'docker-unavailable' }
+  ]);
+  assert.equal(summary.status, 'BLOCKED');
+  assert.equal(summary.verified, false);
+  assert.equal(summary.counts.PASS, 1);
+  assert.equal(summary.counts.BLOCKED, 1);
+});
+
+test('a failing task dominates blocked or not-run tasks', () => {
+  const summary = aggregateTaskResults([
+    { taskId: 'lint', projectId: 'demo', status: 'FAIL' },
+    { taskId: 'container', projectId: 'demo', status: 'BLOCKED', reason: 'runtime-unavailable' },
+    { taskId: 'integration', projectId: 'demo', status: 'NOT_RUN' }
+  ]);
+  assert.equal(summary.status, 'FAIL');
+  assert.equal(summary.verified, false);
+});
+
+test('empty aggregate is NOT_RUN, never PASS', () => {
+  const summary = aggregateTaskResults([]);
+  assert.equal(summary.status, 'NOT_RUN');
+  assert.equal(summary.verified, false);
+});
