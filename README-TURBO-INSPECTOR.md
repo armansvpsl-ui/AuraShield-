@@ -1,6 +1,6 @@
 # AuraShield High-Speed Intelligent Inspector
 
-Version: 1.0.2
+Version: 1.0.3
 Base: AuraShield DevSphere QA Toolkit branch
 Safety: read-only by default; no project code execution, network calls, deployments, or source edits.
 
