@@ -97,6 +97,28 @@ class TurboInspectorTests(unittest.TestCase):
             self.assertEqual(matches[0]["path"], "app/broken.js")
             self.assertEqual(matches[0]["severity"], "ERROR")
 
+    def test_javascript_parser_does_not_execute_source(self):
+        if not shutil.which("node"):
+            self.skipTest("Node.js is not installed")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_project(root)
+            (root / "app" / "side_effect.js").write_text('throw new Error("must not execute");\\n', encoding="utf-8")
+            result = inspect(root, workers=2)
+            self.assertEqual(result["status"], "PASS")
+            self.assertNotIn("JAVASCRIPT_SYNTAX_ERROR", {f["code"] for f in result["findings"]})
+
+    def test_reports_javascript_parser_unavailable_as_warning(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_project(root)
+            (root / "app" / "main.js").write_text("const value = 1;\\n", encoding="utf-8")
+            with patch("tools.devsphere_qa.turbo_inspector.shutil.which", return_value=None):
+                result = inspect(root, workers=2)
+            self.assertEqual(result["status"], "WARN")
+            self.assertIn("JAVASCRIPT_VALIDATION_UNAVAILABLE", {f["code"] for f in result["findings"]})
+
     def test_reports_python_syntax_errors_without_execution(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
