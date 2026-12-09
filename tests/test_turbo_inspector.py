@@ -1,5 +1,6 @@
 import json
 import plistlib
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -82,6 +83,19 @@ class TurboInspectorTests(unittest.TestCase):
             self.assertIn("GITHUB_TOKEN", {f["code"] for f in result["findings"]})
             self.assertNotIn(secret, json.dumps(result))
             cache.unlink(missing_ok=True)
+
+    def test_reports_invalid_javascript_syntax_without_execution(self):
+        if not shutil.which("node"):
+            self.skipTest("Node.js is not installed")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_project(root)
+            (root / "app" / "broken.js").write_text("const = ;\\n", encoding="utf-8")
+            result = inspect(root, workers=2)
+            matches = [f for f in result["findings"] if f["code"] == "JAVASCRIPT_SYNTAX_ERROR"]
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(matches[0]["path"], "app/broken.js")
+            self.assertEqual(matches[0]["severity"], "ERROR")
 
     def test_reports_python_syntax_errors_without_execution(self):
         with tempfile.TemporaryDirectory() as temp:
