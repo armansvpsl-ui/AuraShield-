@@ -13,7 +13,7 @@ from tools.devsphere_qa.turbo_inspector import VERSION as INSPECTOR_VERSION
 from tools.devsphere_qa.turbo_inspector import inspect as turbo_inspect
 
 _SERVER_NAME = "AuraShield High-Speed Intelligent Inspector"
-_ADAPTER_VERSION = "1.0.2"
+_ADAPTER_VERSION = "1.0.3"
 _last_report: dict[str, Any] | None = None
 
 
