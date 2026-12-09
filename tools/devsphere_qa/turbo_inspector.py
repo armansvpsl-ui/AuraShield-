@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """High-speed, read-only, multi-platform source/configuration inspector."""
 from __future__ import annotations
-import argparse, hashlib, json, os, re, sys, time
+import argparse, ast, hashlib, json, os, re, sys, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
@@ -90,6 +90,15 @@ def _scan_one(item, root: Path):
             data = raw.read()
         digest.update(data)
         text = data.decode("utf-8", errors="replace")
+        if path.suffix.lower() in {".py", ".pyi"}:
+            try:
+                ast.parse(text, filename=rel)
+            except SyntaxError as exc:
+                findings.append({
+                    "severity": "ERROR", "code": "PYTHON_SYNTAX_ERROR", "path": rel,
+                    "line": exc.lineno or 1,
+                    "message": "Python syntax validation failed; source was not executed."
+                })
         for line_number, line in enumerate(text.splitlines(), 1):
             for code, pattern in SECRET_PATTERNS:
                 if pattern.search(line):
