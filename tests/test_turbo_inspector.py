@@ -154,6 +154,32 @@ class TurboInspectorTests(unittest.TestCase):
             self.assertEqual(matches[0]["path"], "android/AndroidManifest.xml")
             self.assertEqual(matches[0]["severity"], "ERROR")
 
+    def test_flags_risky_android_and_gradle_configuration(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_project(root)
+            manifest = root / "android" / "AndroidManifest.xml"
+            manifest.write_text(
+                '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+                'android:usesCleartextTraffic="true" android:debuggable="true" />',
+                encoding="utf-8",
+            )
+            gradle = root / "android" / "build.gradle.kts"
+            gradle.write_text(
+                'dependencies { implementation("org.example:sample:1.+") }\\n'
+                'repositories { maven { url = "http://repo.example.org" } }\\n',
+                encoding="utf-8",
+            )
+            result = inspect(root, workers=2)
+            codes = {f["code"] for f in result["findings"]}
+            self.assertTrue({
+                "ANDROID_CLEARTEXT_TRAFFIC_ENABLED",
+                "ANDROID_DEBUGGABLE_ENABLED",
+                "GRADLE_DYNAMIC_VERSION",
+                "GRADLE_INSECURE_REPOSITORY",
+            }.issubset(codes))
+            self.assertEqual(result["status"], "WARN")
+
     def test_reports_invalid_android_manifest_root(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
