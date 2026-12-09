@@ -26,7 +26,7 @@ PLATFORM_MARKERS = {
 ANDROID_CONFIG_PATTERNS = (
     ("ANDROID_CLEARTEXT_TRAFFIC_ENABLED", re.compile(r"""\bandroid:usesCleartextTraffic\s*=\s*["']true["']""", re.I)),
     ("ANDROID_DEBUGGABLE_ENABLED", re.compile(r"""\bandroid:debuggable\s*=\s*["']true["']""", re.I)),
-    ("GRADLE_DYNAMIC_VERSION", re.compile(r"""\b(?:implementation|api|runtimeOnly|testImplementation)\s*(?:\(\s*)?["'][^"']+:[^"']+:\+[^"']*["']""", re.I)),
+    ("GRADLE_DYNAMIC_VERSION", re.compile(r"""\b(?:implementation|api|runtimeOnly|testImplementation)\s*(?:\(\s*)?["'][^"']+:[^"']+:[^"']*\+[^"']*["']""", re.I)),
     ("GRADLE_INSECURE_REPOSITORY", re.compile(r"""\burl\s*(?:=)?\s*["']http://""", re.I)),
 )
 SECRET_PATTERNS = (
