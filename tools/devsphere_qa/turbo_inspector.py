@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """High-speed, read-only, multi-platform source/configuration inspector."""
 from __future__ import annotations
-import argparse, ast, hashlib, json, os, plistlib, re, sys, time, xml.etree.ElementTree as ET
+import argparse, ast, hashlib, json, os, plistlib, re, shutil, subprocess, sys, time, xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
@@ -91,7 +91,32 @@ def _scan_one(item, root: Path):
         digest.update(data)
         text = data.decode("utf-8", errors="replace")
         suffix = path.suffix.lower()
-        if suffix in {".py", ".pyi"}:
+        if suffix in {".js", ".mjs", ".cjs"}:
+            node = shutil.which("node")
+            if node:
+                try:
+                    checked = subprocess.run(
+                        [node, "--check", str(path)],
+                        capture_output=True, text=True, timeout=10, check=False
+                    )
+                    if checked.returncode:
+                        match = re.search(r":(\\d+)\\s*\\n", checked.stderr)
+                        findings.append({
+                            "severity": "ERROR", "code": "JAVASCRIPT_SYNTAX_ERROR", "path": rel,
+                            "line": int(match.group(1)) if match else 1,
+                            "message": "Node.js parser rejected JavaScript syntax; source was not executed."
+                        })
+                except subprocess.TimeoutExpired:
+                    findings.append({
+                        "severity": "WARN", "code": "JAVASCRIPT_VALIDATION_TIMEOUT", "path": rel,
+                        "line": 1, "message": "JavaScript parser exceeded the 10-second limit."
+                    })
+            else:
+                findings.append({
+                    "severity": "WARN", "code": "JAVASCRIPT_VALIDATION_UNAVAILABLE", "path": rel,
+                    "line": 1, "message": "Node.js is unavailable; JavaScript syntax was not validated."
+                })
+        elif suffix in {".py", ".pyi"}:
             try:
                 ast.parse(text, filename=rel)
             except SyntaxError as exc:
@@ -217,7 +242,7 @@ def inspect(root: Path, workers: int | None = None, cache_file: Path | None = No
             "Static inspection only; project code, builds, scripts, and tests are not executed.",
             "No online vulnerability database or live GitHub/GitLab API is queried.",
             "Platform build validation requires the relevant SDK and compatible host.",
-            "Python AST, JSON, and XML syntax are parsed locally; JavaScript/TypeScript, YAML, and Gradle syntax are not compiler-validated.",
+            "Python AST, JSON, and XML syntax are parsed locally; JavaScript is checked with Node.js when available. TypeScript/JSX, YAML, and Gradle syntax are not compiler-validated.",
             "Metadata cache verifies a SHA-256 content digest before reusing findings; run without --cache for a full uncached scan.",
             "Credential-pattern checks are heuristic and may miss secrets or report false positives."
         ],
