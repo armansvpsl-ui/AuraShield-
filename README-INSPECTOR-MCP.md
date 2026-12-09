@@ -68,7 +68,7 @@ an authenticated gateway and be reviewed separately.
 | `inspector_scan_project` | Runs the existing Turbo Inspector on a workspace-relative directory. |
 | `inspector_get_report` | Returns the latest report held in this server process. |
 
-The last report is held in memory and is lost when the process restarts.
+The last report is held in memory and is lost when the process restarts. The MCP adapter reports the same Inspector engine version and exposes its parser limitations.
 
 ## Verification
 
@@ -82,8 +82,7 @@ The dedicated workflow performs:
 7. Python compilation.
 
 These tests do not certify remote deployment, native platform builds, or the Inspector's
-full security coverage. The Inspector's credential-pattern checks are heuristic and may
-miss secrets or report false positives.
+full security coverage. The Inspector currently parses Python AST, JSON, and XML (including Android manifest and iOS plist root checks) without executing project code. JavaScript/TypeScript, YAML, Gradle, Swift, and Kotlin syntax are not compiler-validated. Credential-pattern checks are heuristic and may miss secrets or report false positives.
 
 ## ChatGPT connection status
 
