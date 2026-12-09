@@ -138,6 +138,14 @@ def _scan_one(item, root: Path):
         findings.append({"severity": "WARN", "code": "FILE_READ_FAILED", "path": rel})
     return rel, digest.hexdigest(), findings, stat.st_size, stat.st_mtime_ns
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as raw:
+        for chunk in iter(lambda: raw.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def inspect(root: Path, workers: int | None = None, cache_file: Path | None = None, max_file_bytes: int = 2 * 1024 * 1024) -> dict[str, Any]:
     started = time.perf_counter()
     root = root.resolve()
@@ -159,9 +167,10 @@ def inspect(root: Path, workers: int | None = None, cache_file: Path | None = No
     for path, stat in files:
         rel = path.relative_to(root).as_posix()
         previous = cache.get(rel)
-        if previous and previous.get("size") == stat.st_size and previous.get("mtime_ns") == stat.st_mtime_ns:
+        current_digest = _sha256_file(path) if previous and previous.get("digest") else None
+        if previous and current_digest and previous.get("digest") == current_digest:
             cached_count += 1
-            next_cache[rel] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns, "digest": previous.get("digest", ""), "findings": previous.get("findings", [])}
+            next_cache[rel] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns, "digest": current_digest, "findings": previous.get("findings", [])}
             findings.extend(previous.get("findings", []))
         else:
             jobs.append((path, stat))
@@ -188,7 +197,7 @@ def inspect(root: Path, workers: int | None = None, cache_file: Path | None = No
             "No online vulnerability database or live GitHub/GitLab API is queried.",
             "Platform build validation requires the relevant SDK and compatible host.",
             "Python AST, JSON, and XML syntax are parsed locally; JavaScript/TypeScript, YAML, and Gradle syntax are not compiler-validated.",
-            "Metadata cache reuses results when file size and modification time are unchanged; run without --cache for strongest assurance.",
+            "Metadata cache verifies a SHA-256 content digest before reusing findings; run without --cache for a full uncached scan.",
             "Credential-pattern checks are heuristic and may miss secrets or report false positives."
         ],
         "findings": findings
