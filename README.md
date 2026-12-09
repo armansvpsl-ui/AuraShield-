@@ -29,3 +29,8 @@ Native Local is not a security sandbox. This initial backend inventories files o
 The initial modules and tests have been committed on `feature/native-execution-backend`. Tests are authored but have **not yet been executed in a trusted runtime**. No Docker daemon/container test, deployment, paid service, or CI pipeline has been run.
 
 See [the execution backend architecture](docs/architecture/execution-backend-manager.md) for the selection contract, evidence schema, safety requirements, and delivery gates.
+
+
+## Integrated Python LocalCI baseline
+
+The Android/Termux-friendly integrated Inspector release is maintained as the Python standard-library package documented in [the integration baseline](docs/architecture/python-localci-integration.md). The JavaScript backend-manager modules in this branch remain an experimental parallel contract and are not yet the full Inspector implementation. The integrated Python v0.2.1 package has 14 passing unit tests and successful synthetic CLI smoke tests in the development workspace; actual Termux device verification remains pending.
