@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 EXCLUDED_DIRS = {".git", ".hg", ".svn", ".venv", "venv", "__pycache__", "node_modules", "vendor", "build", "dist", "target", ".gradle", ".idea", ".next", ".turbo", "Pods", "DerivedData", "coverage"}
 SOURCE_SUFFIXES = {".py", ".pyi", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte", ".html", ".htm", ".css", ".scss", ".sass", ".less", ".java", ".kt", ".kts", ".swift", ".m", ".mm", ".h", ".hpp", ".c", ".cc", ".cpp", ".cs", ".go", ".rs", ".rb", ".php", ".dart", ".scala", ".sh", ".bash", ".zsh", ".ps1", ".sql", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties", ".xml", ".gradle", ".json", ".tf", ".hcl", ".md"}
 SPECIAL_FILES = {"Dockerfile", "Makefile", "Jenkinsfile", ".gitlab-ci.yml", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "Cargo.lock", "poetry.lock", "Pipfile.lock", "Gemfile.lock", "Podfile.lock"}
@@ -111,7 +111,18 @@ def _scan_one(item, root: Path):
                 })
         elif suffix in {".xml", ".plist"}:
             try:
-                ET.fromstring(text)
+                xml_root = ET.fromstring(text)
+                root_name = xml_root.tag.rsplit("}", 1)[-1] if isinstance(xml_root.tag, str) else ""
+                if path.name == "AndroidManifest.xml" and root_name != "manifest":
+                    findings.append({
+                        "severity": "ERROR", "code": "ANDROID_MANIFEST_ROOT_INVALID", "path": rel,
+                        "line": 1, "message": "Android manifest root element must be <manifest>."
+                    })
+                elif path.name == "Info.plist" and root_name != "plist":
+                    findings.append({
+                        "severity": "ERROR", "code": "IOS_PLIST_ROOT_INVALID", "path": rel,
+                        "line": 1, "message": "iOS Info.plist root element must be <plist>."
+                    })
             except ET.ParseError as exc:
                 line = exc.position[0] if exc.position else 1
                 findings.append({
@@ -176,6 +187,7 @@ def inspect(root: Path, workers: int | None = None, cache_file: Path | None = No
             "Static inspection only; project code, builds, scripts, and tests are not executed.",
             "No online vulnerability database or live GitHub/GitLab API is queried.",
             "Platform build validation requires the relevant SDK and compatible host.",
+            "Python AST, JSON, and XML syntax are parsed locally; JavaScript/TypeScript, YAML, and Gradle syntax are not compiler-validated.",
             "Metadata cache reuses results when file size and modification time are unchanged; run without --cache for strongest assurance.",
             "Credential-pattern checks are heuristic and may miss secrets or report false positives."
         ],
