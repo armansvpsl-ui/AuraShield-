@@ -1,0 +1,12 @@
+{
+  "name": "aurashield-inspector-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Docker-independent inspection core with optional execution backends",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}
