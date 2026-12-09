@@ -23,6 +23,12 @@ PLATFORM_MARKERS = {
     "GitHub Actions": (".github/workflows/",),
     "GitLab CI": (".gitlab-ci.yml",),
 }
+ANDROID_CONFIG_PATTERNS = (
+    ("ANDROID_CLEARTEXT_TRAFFIC_ENABLED", re.compile(r"""\\bandroid:usesCleartextTraffic\\s*=\\s*["']true["']""", re.I)),
+    ("ANDROID_DEBUGGABLE_ENABLED", re.compile(r"""\\bandroid:debuggable\\s*=\\s*["']true["']""", re.I)),
+    ("GRADLE_DYNAMIC_VERSION", re.compile(r"""\\b(?:implementation|api|runtimeOnly|testImplementation)\\s*(?:\\(\\s*)?["'][^"']+:[^"']+:\\+[^"']*["']""", re.I)),
+    ("GRADLE_INSECURE_REPOSITORY", re.compile(r"""\\burl\\s*(?:=)?\\s*["']http://""", re.I)),
+)
 SECRET_PATTERNS = (
     ("PRIVATE_KEY_BLOCK", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
     ("GITHUB_TOKEN", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b")),
@@ -177,6 +183,14 @@ def _scan_one(item, root: Path):
             for code, pattern in SECRET_PATTERNS:
                 if pattern.search(line):
                     findings.append({"severity": "HIGH", "code": code, "path": rel, "line": line_number, "message": "Possible credential detected; matched value omitted."})
+            if path.name == "AndroidManifest.xml":
+                for code, pattern in ANDROID_CONFIG_PATTERNS[:2]:
+                    if pattern.search(line):
+                        findings.append({"severity": "WARN", "code": code, "path": rel, "line": line_number, "message": "Review Android manifest security setting."})
+            if suffix in {".gradle", ".kts"}:
+                for code, pattern in ANDROID_CONFIG_PATTERNS[2:]:
+                    if pattern.search(line):
+                        findings.append({"severity": "WARN", "code": code, "path": rel, "line": line_number, "message": "Review Gradle dependency or repository configuration."})
     except OSError:
         findings.append({"severity": "WARN", "code": "FILE_READ_FAILED", "path": rel})
     return rel, digest.hexdigest(), findings, stat.st_size, stat.st_mtime_ns
