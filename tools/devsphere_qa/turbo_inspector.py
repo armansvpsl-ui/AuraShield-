@@ -100,7 +100,7 @@ def _scan_one(item, root: Path):
                         capture_output=True, text=True, timeout=10, check=False
                     )
                     if checked.returncode:
-                        match = re.search(r":(\\d+)\\s*\\n", checked.stderr)
+                        match = re.search(r":(\d+)\s*\n", checked.stderr)
                         findings.append({
                             "severity": "ERROR", "code": "JAVASCRIPT_SYNTAX_ERROR", "path": rel,
                             "line": int(match.group(1)) if match else 1,
