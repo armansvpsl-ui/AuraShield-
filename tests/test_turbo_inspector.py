@@ -84,5 +84,34 @@ class TurboInspectorTests(unittest.TestCase):
             result = inspect(root)
             self.assertNotIn("GITHUB_TOKEN", {f["code"] for f in result["findings"]})
 
+
+    def test_detects_additional_provider_credentials_without_exposing_values(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_project(root)
+            values = {
+                "AWS_SECRET_KEY": "A" * 40,
+                "SLACK_TOKEN": "xoxb-" + "B" * 24,
+                "STRIPE_SECRET": "sk_live_" + "C" * 24,
+                "GOOGLE_API_KEY": "AIza" + "D" * 35,
+            }
+            source = "\\n".join(
+                [
+                    "aws_secret_access_key=" + values["AWS_SECRET_KEY"],
+                    "SLACK_TOKEN=" + values["SLACK_TOKEN"],
+                    "STRIPE_SECRET=" + values["STRIPE_SECRET"],
+                    "GOOGLE_API_KEY=" + values["GOOGLE_API_KEY"],
+                ]
+            )
+            (root / "app" / "provider_config.py").write_text(source + "\\n", encoding="utf-8")
+            result = inspect(root, workers=2)
+            found = {finding["code"] for finding in result["findings"]}
+            self.assertTrue(
+                {"AWS_SECRET_KEY", "SLACK_TOKEN", "STRIPE_SECRET", "GOOGLE_API_KEY"}.issubset(found)
+            )
+            rendered = json.dumps(result)
+            for value in values.values():
+                self.assertNotIn(value, rendered)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
