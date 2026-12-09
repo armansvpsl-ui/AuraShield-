@@ -71,7 +71,7 @@ class TurboInspectorTests(unittest.TestCase):
             root = Path(temp)
             self.make_project(root)
             target = root / "app" / "config.py"
-            target.write_text("TOKEN='" + "X" * 40 + "'\\n", encoding="utf-8")
+            target.write_text("TOKEN='" + "X" * 40 + "'\n", encoding="utf-8")
             cache = root.parent / (root.name + "-cache.json")
             inspect(root, cache_file=cache)
             original_stat = target.stat()
@@ -90,7 +90,7 @@ class TurboInspectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.make_project(root)
-            (root / "app" / "broken.js").write_text("const = ;\\n", encoding="utf-8")
+            (root / "app" / "broken.js").write_text("const = ;\n", encoding="utf-8")
             result = inspect(root, workers=2)
             matches = [f for f in result["findings"] if f["code"] == "JAVASCRIPT_SYNTAX_ERROR"]
             self.assertEqual(len(matches), 1)
@@ -202,7 +202,7 @@ class TurboInspectorTests(unittest.TestCase):
                 "STRIPE_SECRET": "sk_live_" + "C" * 24,
                 "GOOGLE_API_KEY": "AIza" + "D" * 35,
             }
-            source = "\\n".join(
+            source = "\n".join(
                 [
                     "aws_secret_access_key=" + values["AWS_SECRET_KEY"],
                     "SLACK_TOKEN=" + values["SLACK_TOKEN"],
@@ -210,7 +210,7 @@ class TurboInspectorTests(unittest.TestCase):
                     "GOOGLE_API_KEY=" + values["GOOGLE_API_KEY"],
                 ]
             )
-            (root / "app" / "provider_config.py").write_text(source + "\\n", encoding="utf-8")
+            (root / "app" / "provider_config.py").write_text(source + "\n", encoding="utf-8")
             result = inspect(root, workers=2)
             found = {finding["code"] for finding in result["findings"]}
             self.assertTrue(
