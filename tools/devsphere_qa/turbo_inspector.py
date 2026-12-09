@@ -257,6 +257,7 @@ def inspect(root: Path, workers: int | None = None, cache_file: Path | None = No
             "No online vulnerability database or live GitHub/GitLab API is queried.",
             "Platform build validation requires the relevant SDK and compatible host.",
             "Python AST, JSON, and XML syntax are parsed locally; JavaScript is checked with Node.js when available. TypeScript/JSX, YAML, and Gradle syntax are not compiler-validated.",
+            "Android manifest and Gradle security checks are advisory heuristics, not a substitute for Android Lint or a Gradle build.",
             "Metadata cache verifies a SHA-256 content digest before reusing findings; run without --cache for a full uncached scan.",
             "Credential-pattern checks are heuristic and may miss secrets or report false positives."
         ],
