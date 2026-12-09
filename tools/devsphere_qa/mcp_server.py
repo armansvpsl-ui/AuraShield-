@@ -13,7 +13,7 @@ from tools.devsphere_qa.turbo_inspector import VERSION as INSPECTOR_VERSION
 from tools.devsphere_qa.turbo_inspector import inspect as turbo_inspect
 
 _SERVER_NAME = "AuraShield High-Speed Intelligent Inspector"
-_ADAPTER_VERSION = "1.0.1"
+_ADAPTER_VERSION = "1.0.2"
 _last_report: dict[str, Any] | None = None
 
 
@@ -89,6 +89,7 @@ def build_server():
                 "Does not run project builds, scripts, or unit tests.",
                 "Does not replace platform SDK validation or a dedicated SAST product.",
                 "The current Turbo Inspector uses heuristic credential-pattern checks.",
+                "Python AST, JSON, and XML are parsed locally; JavaScript/TypeScript, YAML, and Gradle are not compiler-validated.",
             ],
         }
 
