@@ -25,7 +25,7 @@ The root .gitlab-ci.yml runs unit tests and the read-only audit in a Python cont
 
 ## GitHub Actions verification
 
-The GitHub workflow runs the toolkit unit and safety tests, Python compilation, and a read-only scan of this GitHub QA repository. The GitHub repository used for this cross-check contains only the QA toolkit and test harness, not the private/full DevSphere source tree. A green GitHub run verifies the toolkit tests and workflow execution; it does not certify Android/iOS builds, Supabase runtime, or the full DevSphere application.
+The GitHub workflow is manual-dispatch only so source commits do not launch intermediate CI runs. The final run executes the toolkit unit and safety tests, Python compilation, and a read-only scan of this GitHub QA repository. The private GitLab source scan is a separate opt-in input and requires the `GITLAB_READ_TOKEN` secret. The GitHub repository used for this cross-check contains only the QA toolkit and test harness, not the private/full DevSphere source tree. A green GitHub run verifies the toolkit tests and workflow execution; it does not certify Android/iOS builds, Supabase runtime, or the full DevSphere application.
 
 ## Scope against DevSphere
 
