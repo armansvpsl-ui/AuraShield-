@@ -29,6 +29,10 @@ SECRET_PATTERNS = (
     ("GITLAB_TOKEN", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}\b")),
     ("OPENAI_SECRET", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{30,}\b")),
     ("AWS_ACCESS_KEY", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("AWS_SECRET_KEY", re.compile(r"(?i)aws_secret_access_key\s*[:=]\s*['\"]?[A-Za-z0-9/+=]{40}")),
+    ("SLACK_TOKEN", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{20,}\b")),
+    ("STRIPE_SECRET", re.compile(r"\bsk_live_[A-Za-z0-9]{20,}\b")),
+    ("GOOGLE_API_KEY", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
     ("SUPABASE_SECRET", re.compile(r"\bsb_secret_[A-Za-z0-9_-]{20,}\b")),
 )
 
