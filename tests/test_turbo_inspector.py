@@ -64,6 +64,24 @@ class TurboInspectorTests(unittest.TestCase):
             self.assertGreater(second["summary"]["files_from_cache"], 0)
             cache.unlink(missing_ok=True)
 
+    def test_cache_rechecks_content_when_size_and_mtime_are_unchanged(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_project(root)
+            target = root / "app" / "config.py"
+            target.write_text("TOKEN='" + "X" * 40 + "'\\n", encoding="utf-8")
+            cache = root.parent / (root.name + "-cache.json")
+            inspect(root, cache_file=cache)
+            original_stat = target.stat()
+            secret = "ghp_" + "A" * 36
+            target.write_text("TOKEN='" + secret + "'\\n", encoding="utf-8")
+            import os
+            os.utime(target, ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns))
+            result = inspect(root, cache_file=cache)
+            self.assertIn("GITHUB_TOKEN", {f["code"] for f in result["findings"]})
+            self.assertNotIn(secret, json.dumps(result))
+            cache.unlink(missing_ok=True)
+
     def test_reports_python_syntax_errors_without_execution(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
