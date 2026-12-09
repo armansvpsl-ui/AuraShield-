@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """High-speed, read-only, multi-platform source/configuration inspector."""
 from __future__ import annotations
-import argparse, ast, hashlib, json, os, re, sys, time, xml.etree.ElementTree as ET
+import argparse, ast, hashlib, json, os, plistlib, re, sys, time, xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
@@ -109,7 +109,30 @@ def _scan_one(item, root: Path):
                     "line": exc.lineno,
                     "message": "JSON parsing failed; configuration was not executed."
                 })
-        elif suffix in {".xml", ".plist"}:
+        elif suffix == ".plist":
+            try:
+                if data.startswith(b"bplist00"):
+                    plist_value = plistlib.loads(data)
+                    if not isinstance(plist_value, dict):
+                        findings.append({
+                            "severity": "ERROR", "code": "IOS_PLIST_ROOT_INVALID", "path": rel,
+                            "line": 1, "message": "iOS Info.plist root value must be a dictionary."
+                        })
+                else:
+                    xml_root = ET.fromstring(text)
+                    root_name = xml_root.tag.rsplit("}", 1)[-1] if isinstance(xml_root.tag, str) else ""
+                    if path.name == "Info.plist" and root_name != "plist":
+                        findings.append({
+                            "severity": "ERROR", "code": "IOS_PLIST_ROOT_INVALID", "path": rel,
+                            "line": 1, "message": "iOS Info.plist root element must be <plist>."
+                        })
+            except (ET.ParseError, plistlib.InvalidFileException, ValueError) as exc:
+                line = exc.position[0] if isinstance(exc, ET.ParseError) and exc.position else 1
+                findings.append({
+                    "severity": "ERROR", "code": "IOS_PLIST_SYNTAX_ERROR", "path": rel,
+                    "line": line, "message": "Property list parsing failed; configuration was not executed."
+                })
+        elif suffix == ".xml":
             try:
                 xml_root = ET.fromstring(text)
                 root_name = xml_root.tag.rsplit("}", 1)[-1] if isinstance(xml_root.tag, str) else ""
@@ -117,11 +140,6 @@ def _scan_one(item, root: Path):
                     findings.append({
                         "severity": "ERROR", "code": "ANDROID_MANIFEST_ROOT_INVALID", "path": rel,
                         "line": 1, "message": "Android manifest root element must be <manifest>."
-                    })
-                elif path.name == "Info.plist" and root_name != "plist":
-                    findings.append({
-                        "severity": "ERROR", "code": "IOS_PLIST_ROOT_INVALID", "path": rel,
-                        "line": 1, "message": "iOS Info.plist root element must be <plist>."
                     })
             except ET.ParseError as exc:
                 line = exc.position[0] if exc.position else 1
