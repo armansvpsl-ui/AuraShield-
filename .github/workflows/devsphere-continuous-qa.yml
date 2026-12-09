@@ -1,9 +1,6 @@
 name: AuraShield DevSphere Continuous QA
 
 on:
-  push:
-    branches:
-      - feature/gitlab-devsphere-inspector-bridge
   workflow_dispatch:
     inputs:
       gitlab_project_id:
