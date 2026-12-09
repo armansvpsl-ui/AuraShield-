@@ -8,7 +8,7 @@ from typing import Any
 
 VERSION = "1.0.2"
 EXCLUDED_DIRS = {".git", ".hg", ".svn", ".venv", "venv", "__pycache__", "node_modules", "vendor", "build", "dist", "target", ".gradle", ".idea", ".next", ".turbo", "Pods", "DerivedData", "coverage"}
-SOURCE_SUFFIXES = {".py", ".pyi", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte", ".html", ".htm", ".css", ".scss", ".sass", ".less", ".java", ".kt", ".kts", ".swift", ".m", ".mm", ".h", ".hpp", ".c", ".cc", ".cpp", ".cs", ".go", ".rs", ".rb", ".php", ".dart", ".scala", ".sh", ".bash", ".zsh", ".ps1", ".sql", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties", ".xml", ".gradle", ".json", ".tf", ".hcl", ".md"}
+SOURCE_SUFFIXES = {".py", ".pyi", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte", ".html", ".htm", ".css", ".scss", ".sass", ".less", ".java", ".kt", ".kts", ".swift", ".m", ".mm", ".h", ".hpp", ".c", ".cc", ".cpp", ".cs", ".go", ".rs", ".rb", ".php", ".dart", ".scala", ".sh", ".bash", ".zsh", ".ps1", ".sql", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties", ".xml", ".plist", ".gradle", ".json", ".tf", ".hcl", ".md"}
 SPECIAL_FILES = {"Dockerfile", "Makefile", "Jenkinsfile", ".gitlab-ci.yml", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "Cargo.lock", "poetry.lock", "Pipfile.lock", "Gemfile.lock", "Podfile.lock"}
 SECRET_CONFIG_FILES = {".npmrc", ".pypirc", ".netrc", ".git-credentials", "credentials", "id_rsa", "id_ecdsa", "id_ed25519", "id_ed25519_sk"}
 SECRET_FILE_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
