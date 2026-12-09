@@ -103,7 +103,7 @@ class TurboInspectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.make_project(root)
-            (root / "app" / "side_effect.js").write_text('throw new Error("must not execute");\\n', encoding="utf-8")
+            (root / "app" / "side_effect.js").write_text('throw new Error("must not execute");\n', encoding="utf-8")
             result = inspect(root, workers=2)
             self.assertEqual(result["status"], "PASS")
             self.assertNotIn("JAVASCRIPT_SYNTAX_ERROR", {f["code"] for f in result["findings"]})
@@ -113,7 +113,7 @@ class TurboInspectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.make_project(root)
-            (root / "app" / "main.js").write_text("const value = 1;\\n", encoding="utf-8")
+            (root / "app" / "main.js").write_text("const value = 1;\n", encoding="utf-8")
             with patch("tools.devsphere_qa.turbo_inspector.shutil.which", return_value=None):
                 result = inspect(root, workers=2)
             self.assertEqual(result["status"], "WARN")
