@@ -13,24 +13,22 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: main
-
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Prepare Android project
+      - name: Download Android project archive
         run: |
-          mkdir -p appsrc
-          unzip -q "aurashield-vpn (1).zip" -d appsrc
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/armansvpsl-ui/AuraShield-/main/aurashield-vpn%20(1).zip" \
+            --output source.zip
+          unzip -q source.zip -d appsrc
           test -f appsrc/gradlew
+          test -f appsrc/app/build.gradle.kts
           chmod +x appsrc/gradlew
 
       - name: Build debug APK
