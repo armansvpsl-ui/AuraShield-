@@ -13,7 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -23,6 +23,7 @@ jobs:
 
       - name: Download Android project archive
         run: |
+          mkdir -p appsrc
           curl --fail --location --retry 3 \
             "https://raw.githubusercontent.com/armansvpsl-ui/AuraShield-/main/aurashield-vpn%20(1).zip" \
             --output source.zip
@@ -30,6 +31,16 @@ jobs:
           test -f appsrc/gradlew
           test -f appsrc/app/build.gradle.kts
           chmod +x appsrc/gradlew
+
+      - name: Generate Android debug signing key
+        run: |
+          keytool -genkeypair -v \
+            -keystore appsrc/debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Build debug APK
         working-directory: appsrc
